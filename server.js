@@ -1,5 +1,6 @@
 
 const express = require("express");
+const { execFile } = require("child_process");
 
 const app = express();
 app.use(express.json());
@@ -15,6 +16,22 @@ app.get("/", (req, res) => {
 
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });
+});
+
+app.get("/ffmpeg-version", (req, res) => {
+  execFile("ffmpeg", ["-version"], (error, stdout) => {
+    if (error) {
+      return res.status(500).json({
+        status: "error",
+        message: "FFmpeg não encontrado"
+      });
+    }
+
+    res.json({
+      status: "ok",
+      version: stdout.split("\n")[0]
+    });
+  });
 });
 
 const PORT = process.env.PORT || 10000;
