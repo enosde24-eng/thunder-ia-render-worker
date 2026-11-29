@@ -12,7 +12,8 @@ app.get("/", (req, res) => {
   res.json({
     name: "THUNDER IA Render Worker",
     status: "online",
-    engine: "FFmpeg"
+    engine: "FFmpeg",
+    features: ["color-test", "dark-edit-test"]
   });
 });
 
@@ -36,33 +37,54 @@ app.get("/ffmpeg-version", (req, res) => {
   });
 });
 
-// Vídeo de teste: 5 segundos, vertical, colorido e animado
+// Teste colorido original
 app.get("/render-test", (req, res) => {
-  const filename = crypto.randomUUID() + ".mp4";
-  const output = path.join(os.tmpdir(), filename);
-
-  const args = [
+  createVideo(res, [
     "-f", "lavfi",
     "-i", "testsrc2=size=720x1280:rate=30:duration=5",
     "-an",
     "-c:v", "libx264",
     "-pix_fmt", "yuv420p",
-    "-movflags", "+faststart",
-    "-y",
-    output
-  ];
+    "-movflags", "+faststart"
+  ], "thunder-test.mp4");
+});
+
+// Primeiro teste de efeito cinematográfico
+app.get("/edit-test", (req, res) => {
+  createVideo(res, [
+    "-f", "lavfi",
+    "-i", "testsrc2=size=720x1280:rate=30:duration=5",
+    "-vf",
+    "eq=brightness=-0.12:contrast=1.25:saturation=1.15,vignette=PI/4,zoompan=z='min(1.08,1+0.0005*on)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=720x1280:fps=30",
+    "-an",
+    "-c:v", "libx264",
+    "-pix_fmt", "yuv420p",
+    "-movflags", "+faststart"
+  ], "thunder-dark-edit.mp4");
+});
+
+// Função para renderizar e enviar vídeo
+function createVideo(res, args, downloadName) {
+  const filename = crypto.randomUUID() + ".mp4";
+  const output = path.join(os.tmpdir(), filename);
+
+  args.push("-y", output);
 
   execFile("ffmpeg", args, { timeout: 60000 }, (error, stdout, stderr) => {
     if (error) {
       console.error("Erro FFmpeg:", stderr || error.message);
 
-      return res.status(500).json({
-        status: "error",
-        message: "Falha ao renderizar vídeo de teste"
-      });
+      if (!res.headersSent) {
+        return res.status(500).json({
+          status: "error",
+          message: "Falha na renderização"
+        });
+      }
+
+      return;
     }
 
-    res.download(output, "thunder-test.mp4", (downloadError) => {
+    res.download(output, downloadName, (downloadError) => {
       fs.unlink(output, () => {});
 
       if (downloadError) {
@@ -70,7 +92,7 @@ app.get("/render-test", (req, res) => {
       }
     });
   });
-});
+}
 
 const PORT = process.env.PORT || 10000;
 
