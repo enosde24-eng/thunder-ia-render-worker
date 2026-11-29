@@ -53,7 +53,7 @@ app.get("/render-test", (req, res) => {
   );
 });
 
-// Teste de efeito cinematográfico escuro
+// Dark Edit com escurecimento suave
 app.get("/edit-test", (req, res) => {
   createVideo(
     res,
@@ -61,7 +61,7 @@ app.get("/edit-test", (req, res) => {
       "-f", "lavfi",
       "-i", "testsrc2=size=720x1280:rate=30:duration=5",
       "-vf",
-      "eq=brightness=-0.10:contrast=1.20:saturation=1.10,vignette=angle=PI/4",
+      "eq=brightness=-0.04:contrast=1.12:saturation=1.15,vignette=angle=PI/5",
       "-an",
       "-c:v", "libx264",
       "-pix_fmt", "yuv420p",
