@@ -1,0 +1,13 @@
+
+{
+  "name": "thunder-ia-render-worker",
+  "version": "1.0.0",
+  "description": "Servidor de renderização da THUNDER IA",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
