@@ -38,7 +38,7 @@ app.get("/ffmpeg-version", (req, res) => {
 });
 
 // Vídeo de teste: 5 segundos, vertical
-app.post("/render-test", (req, res) => {
+app.get("/render-test", (req, res) => {
   const filename = crypto.randomUUID() + ".mp4";
   const output = path.join(os.tmpdir(), filename);
 
