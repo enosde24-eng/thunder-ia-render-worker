@@ -1,3 +1,4 @@
+
 const express = require("express");
 const multer = require("multer");
 const { execFile } = require("child_process");
@@ -11,8 +12,29 @@ const PORT = process.env.PORT || 10000;
 
 const upload = multer({
   dest: os.tmpdir(),
-  limits: { fileSize: 8 * 1024 * 1024 }
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+    files: 1
+  }
 });
+
+function requireToken(req, res, next) {
+  const token = process.env.THUNDER_API_TOKEN;
+
+  if (!token) {
+    return res.status(503).json({
+      error: "Servidor ainda não configurado"
+    });
+  }
+
+  if (req.headers.authorization !== `Bearer ${token}`) {
+    return res.status(401).json({
+      error: "Acesso não autorizado"
+    });
+  }
+
+  next();
+}
 
 app.get("/", (req, res) => {
   res.send("THUNDER IA está online!");
@@ -24,23 +46,42 @@ app.get("/health", (req, res) => {
 
 app.get("/ffmpeg-version", (req, res) => {
   execFile("ffmpeg", ["-version"], (error, stdout) => {
-    if (error) return res.status(500).json({ error: "FFmpeg não encontrado" });
+    if (error) {
+      return res.status(500).json({
+        error: "FFmpeg não encontrado"
+      });
+    }
+
     res.type("text").send(stdout);
   });
 });
 
+// Vídeo de teste leve
 app.get("/render-test", (req, res) => {
-  const output = path.join(os.tmpdir(), crypto.randomUUID() + ".mp4");
+  const output = path.join(
+    os.tmpdir(),
+    crypto.randomUUID() + ".mp4"
+  );
 
   execFile("ffmpeg", [
     "-y",
+    "-filter_threads", "1",
+    "-threads", "1",
     "-f", "lavfi",
-    "-i", "testsrc=size=720x1280:rate=30",
-    "-t", "5",
+    "-i", "testsrc=size=360x640:rate=15",
+    "-frames:v", "30",
+    "-c:v", "libx264",
+    "-preset", "ultrafast",
+    "-crf", "30",
     "-pix_fmt", "yuv420p",
+    "-movflags", "+faststart",
     output
   ], (error) => {
-    if (error) return res.status(500).send("Falha na renderização");
+    if (error) {
+      return res.status(500).json({
+        error: "Falha na renderização"
+      });
+    }
 
     res.download(output, "thunder-test.mp4", () => {
       fs.unlink(output, () => {});
@@ -48,57 +89,72 @@ app.get("/render-test", (req, res) => {
   });
 });
 
-app.post("/edit-image", upload.single("image"), (req, res) => {
-  const token = process.env.THUNDER_API_TOKEN;
-
-  if (!token) {
-    if (req.file) fs.unlink(req.file.path, () => {});
-    return res.status(503).json({ error: "Servidor ainda não configurado" });
-  }
-
-  if (req.headers.authorization !== `Bearer ${token}`) {
-    if (req.file) fs.unlink(req.file.path, () => {});
-    return res.status(401).json({ error: "Acesso não autorizado" });
-  }
-
-  if (!req.file) {
-    return res.status(400).json({ error: "Envia uma imagem" });
-  }
-
-  const input = req.file.path;
-  const output = path.join(os.tmpdir(), crypto.randomUUID() + ".mp4");
-
-  const valid = ["image/jpeg", "image/png", "image/webp"];
-
-  if (!valid.includes(req.file.mimetype)) {
-    fs.unlink(input, () => {});
-    return res.status(400).json({ error: "Formato de imagem inválido" });
-  }
-
-  execFile("ffmpeg", [
-    "-y",
-    "-loop", "1",
-    "-i", input,
-    "-vf",
-    "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,zoompan=z='min(zoom+0.0015,1.15)':d=150:s=720x1280:fps=30,eq=contrast=1.15:saturation=1.2",
-    "-t", "5",
-    "-pix_fmt", "yuv420p",
-    "-c:v", "libx264",
-    "-preset", "ultrafast",
-    output
-  ], (error) => {
-    fs.unlink(input, () => {});
-
-    if (error) {
-      return res.status(500).json({ error: "Falha na renderização" });
+// Proteção e edição de imagem
+app.post(
+  "/edit-image",
+  requireToken,
+  upload.single("image"),
+  (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        error: "Envia uma imagem"
+      });
     }
 
-    res.download(output, "thunder-edit.mp4", () => {
-      fs.unlink(output, () => {});
+    const validTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ];
+
+    if (!validTypes.includes(req.file.mimetype)) {
+      fs.unlink(req.file.path, () => {});
+
+      return res.status(400).json({
+        error: "Formato de imagem inválido"
+      });
+    }
+
+    const input = req.file.path;
+    const output = path.join(
+      os.tmpdir(),
+      crypto.randomUUID() + ".mp4"
+    );
+
+    execFile("ffmpeg", [
+      "-y",
+      "-filter_threads", "1",
+      "-threads", "1",
+      "-loop", "1",
+      "-framerate", "15",
+      "-i", input,
+      "-vf",
+      "scale=360:640:force_original_aspect_ratio=increase,crop=360:640,zoompan=z='min(zoom+0.001,1.08)':d=1:s=360x640:fps=15,format=yuv420p",
+      "-frames:v", "75",
+      "-c:v", "libx264",
+      "-preset", "ultrafast",
+      "-crf", "30",
+      "-pix_fmt", "yuv420p",
+      "-movflags", "+faststart",
+      output
+    ], (error) => {
+      fs.unlink(input, () => {});
+
+      if (error) {
+        return res.status(500).json({
+          error: "Falha na renderização"
+        });
+      }
+
+      res.download(output, "thunder-edit.mp4", () => {
+        fs.unlink(output, () => {});
+      });
     });
-  });
-});
+  }
+);
 
 app.listen(PORT, () => {
-  console.log(`THUNDER IA server running on port ${PORT}`);
+  console.log(
+    `THUNDER IA server running on port ${PORT}`
+  );
 });
