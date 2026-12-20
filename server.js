@@ -10,6 +10,8 @@ const crypto = require("crypto");
 const app = express();
 const PORT = process.env.PORT || 10000;
 
+app.use(express.json({ limit: "1mb" }));
+
 const upload = multer({
   dest: os.tmpdir(),
   limits: {
@@ -18,6 +20,7 @@ const upload = multer({
   }
 });
 
+// Autenticação do THUNDER IA
 function requireToken(req, res, next) {
   const token = process.env.THUNDER_API_TOKEN;
 
@@ -27,7 +30,9 @@ function requireToken(req, res, next) {
     });
   }
 
-  if (req.headers.authorization !== `Bearer ${token}`) {
+  const authorization = req.headers.authorization;
+
+  if (authorization !== `Bearer ${token}`) {
     return res.status(401).json({
       error: "Acesso não autorizado"
     });
@@ -36,14 +41,17 @@ function requireToken(req, res, next) {
   next();
 }
 
+// Página inicial
 app.get("/", (req, res) => {
   res.send("THUNDER IA está online!");
 });
 
+// Verificação de saúde
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
+// Versão do FFmpeg
 app.get("/ffmpeg-version", (req, res) => {
   execFile("ffmpeg", ["-version"], (error, stdout) => {
     if (error) {
@@ -56,8 +64,8 @@ app.get("/ffmpeg-version", (req, res) => {
   });
 });
 
-// Vídeo de teste leve
-app.get("/render-test", (req, res) => {
+// Teste de renderização protegido
+app.get("/render-test", requireToken, (req, res) => {
   const output = path.join(
     os.tmpdir(),
     crypto.randomUUID() + ".mp4"
@@ -89,7 +97,7 @@ app.get("/render-test", (req, res) => {
   });
 });
 
-// Proteção e edição de imagem
+// Edição de imagem protegida
 app.post(
   "/edit-image",
   requireToken,
@@ -116,6 +124,7 @@ app.post(
     }
 
     const input = req.file.path;
+
     const output = path.join(
       os.tmpdir(),
       crypto.randomUUID() + ".mp4"
@@ -152,6 +161,21 @@ app.post(
     });
   }
 );
+
+// Erros de upload
+app.use((error, req, res, next) => {
+  if (error instanceof multer.MulterError) {
+    return res.status(400).json({
+      error: "Erro no envio do ficheiro"
+    });
+  }
+
+  console.error("Erro no servidor:", error.message);
+
+  res.status(500).json({
+    error: "Erro interno do servidor"
+  });
+});
 
 app.listen(PORT, () => {
   console.log(
